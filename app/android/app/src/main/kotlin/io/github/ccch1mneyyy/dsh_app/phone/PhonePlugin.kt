@@ -329,6 +329,19 @@ class PhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandle
                 result.success(if (removed) mapOf("kind" to "discarded") else replayRejected("stale"))
             }
             "setBackgroundPreview" -> result.success(control.preview.setEnabled(call.argument<Boolean>("enabled") == true))
+            "setAutoBackgroundPopup" -> result.success(control.setAutoBackgroundPopup(call.argument<Boolean>("enabled") == true))
+            "sendBackgroundInput" -> {
+                val taskId = call.argument<Number>("taskId")?.toLong()
+                val kind = call.argument<String>("kind") ?: "tap"
+                val fx = (call.argument<Number>("fx")?.toFloat()) ?: 0.5f
+                val fy = (call.argument<Number>("fy")?.toFloat()) ?: 0.5f
+                val fx2 = (call.argument<Number>("fx2")?.toFloat()) ?: 0f
+                val fy2 = (call.argument<Number>("fy2")?.toFloat()) ?: 0f
+                val durationMs = (call.argument<Number>("durationMs")?.toInt()) ?: 300
+                async(result, shortControl = true) {
+                    control.sendBackgroundInput(taskId, kind, fx, fy, fx2, fy2, durationMs)
+                }
+            }
             "setBackgroundKeep" -> {
                 val selected = call.argument<String>("mode").orEmpty()
                 val enabled = call.argument<Boolean>("enabled") == true

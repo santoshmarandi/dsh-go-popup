@@ -536,9 +536,10 @@ internal object Elapsed {
  * small or large. Sizes in dp.
  */
 internal object ScreenWindow {
-    /** The view's width in its two sizes; its height follows the background screen's shape. */
+    /** The view's width in its three sizes; its height follows the background screen's shape. */
     const val SMALL_DP = 116
     const val LARGE_DP = 176
+    const val ZOOM_DP = 272
 
     /** Frame round the view, the footer's height and the surface's corner. */
     const val FRAME_DP = 5

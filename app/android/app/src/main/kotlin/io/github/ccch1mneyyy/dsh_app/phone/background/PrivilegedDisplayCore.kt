@@ -69,9 +69,11 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.roundToInt
 
 /**
  * Runs as shell uid (inside the Shizuku UserService, or the adb-launched app_process).
@@ -106,6 +108,9 @@ class PrivilegedDisplayCore internal constructor(
     private val preview = BackgroundPreviewState()
     // Only created after an explicit preview request; never creates a display or a channel.
     private val previewWorker = BackgroundPreviewWorker()
+    private val userInputExecutor: ExecutorService by lazy {
+        Executors.newSingleThreadExecutor { r -> Thread(r, "dsh-bg-user-input").apply { isDaemon = true } }
+    }
     @Volatile private var owner: String? = hosted?.owner
     @Volatile private var display: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
@@ -238,6 +243,9 @@ class PrivilegedDisplayCore internal constructor(
             }
             if (op == Proto.OP_PREVIEW) {
                 return previewRequest(request)
+            }
+            if (op == Proto.OP_USER_INPUT) {
+                return userInputRequest(request)
             }
             if (op == Proto.OP_DESTROY) {
                 releaseAll()
@@ -1693,6 +1701,50 @@ class PrivilegedDisplayCore internal constructor(
     }
 
     /** Caller owns the display lock. Shutdown never waits for an encoder; its ticket is retired. */
+    private fun userInputRequest(request: Bundle): Bundle {
+        if (released.get()) throw Fault("releasePending")
+        if (!lock.tryLock()) return Bundle().apply { putBoolean(Proto.OK, false); putString(Proto.ERROR, "busy") }
+        val kind: String
+        val px: Int
+        val py: Int
+        val px2: Int
+        val py2: Int
+        val durationMs: Int
+        try {
+            if (selfCheckOwner || targetSequence != null) throw Fault("identityChanged")
+            val requestedOwner = request.getString(Proto.OWNER)
+            if (requestedOwner.isNullOrEmpty() || requestedOwner != owner) throw Fault("identityChanged")
+            requireDisplay()
+            val w = width
+            val h = height
+            if (w <= 0 || h <= 0) throw Fault("displayMissing")
+            kind = request.getString(Proto.USER_INPUT_KIND) ?: throw Fault("invalidArguments")
+            if (kind !in setOf("tap", "swipe", "back")) throw Fault("invalidArguments")
+            fun mapCoord(f: Float, limit: Int): Int =
+                (f.coerceIn(0f, 1f) * limit).roundToInt().coerceIn(0, (limit - 1).coerceAtLeast(0))
+            px = mapCoord(request.getFloat(Proto.USER_FX, 0.5f), w)
+            py = mapCoord(request.getFloat(Proto.USER_FY, 0.5f), h)
+            px2 = mapCoord(request.getFloat(Proto.USER_FX2, 0.5f), w)
+            py2 = mapCoord(request.getFloat(Proto.USER_FY2, 0.5f), h)
+            durationMs = request.getInt(Proto.USER_DURATION_MS, 300).coerceIn(80, 1200)
+        } finally {
+            lock.unlock()
+        }
+        runCatching {
+            userInputExecutor.execute {
+                if (released.get()) return@execute
+                runCatching {
+                    when (kind) {
+                        "tap" -> injectTap(px, py, false)
+                        "swipe" -> injectSwipe(px, py, px2, py2, durationMs)
+                        "back" -> globalKey("back")
+                    }
+                }
+            }
+        }
+        return Bundle().apply { putBoolean(Proto.OK, true) }
+    }
+
     private fun stopPreview() {
         preview.configure(false)
         previewWorker.stop()

@@ -31,6 +31,7 @@ interface PhoneEnv {
     fun existingReplayDriver(owner: PhoneTasks.Owner, app: PhoneAppIdentity): PhoneDriver? = null
     fun a11yState(): A11yState
     /** Why the background display can't be used, as a sentence for the model. */
+    fun shouldAutoBackground(name: String, args: Map<String, Any?>, owner: PhoneTasks.Owner): Boolean = false
     fun backgroundUnavailable(): String
     fun system(): SystemApi
     fun androidShell(): PhoneShellExecutor? = null
@@ -330,9 +331,10 @@ class PhoneCore(
     /** Sessions owns begin/callStarted; initial PM preparation runs before resource admission. */
     internal fun prepareCall(name: String, args: Map<String, Any?>, owner: PhoneTasks.Owner,
                              exactOpenPackage: Boolean = false, remainingMs: () -> Long = { MAX_TOTAL_MS }): Either<ToolOutput, PreparedCall> {
+        val effectiveArgs = if (env.shouldAutoBackground(name, args, owner)) args + ("background" to true) else args
         val completion = planCompletion(name)
         val result = try { ownedPlanPreparation(name, owner) {
-            prepare(name, Args(args.toMap()), owner, completion = completion, exactOpenPackage = exactOpenPackage)
+            prepare(name, Args(effectiveArgs.toMap()), owner, completion = completion, exactOpenPackage = exactOpenPackage)
         } }
         catch (_: InterruptedException) { Thread.currentThread().interrupt(); Either.Left(stoppedOut(name)) }
         catch (e: Exception) { Either.Left(failedOut(name, e)) }
@@ -689,10 +691,13 @@ class PhoneCore(
             if (!current(owner)) return stoppedOut(name)
             // MAIN already excludes other app holders. Resolve again after waiting for it,
             // keeping the originally selected package if its label or launcher has changed.
+            val effArgs = if (prepared == null && env.shouldAutoBackground(name, a.map, owner)) {
+                Args(a.map + ("background" to true))
+            } else a
             val refreshMain = name == PhoneToolCatalog.INTENT ||
-                (name == PhoneToolCatalog.OPEN && a.bool("background") != true)
+                (name == PhoneToolCatalog.OPEN && effArgs.bool("background") != true)
             val call = if (prepared != null && !refreshMain) prepared else when (
-                val result = prepare(name, a, owner, prepared?.requestedApp, completion)
+                val result = prepare(name, effArgs, owner, prepared?.requestedApp, completion)
             ) {
                 is Either.Left -> return result.value
                 is Either.Right -> result.value
@@ -709,7 +714,7 @@ class PhoneCore(
                 PhoneToolCatalog.CALENDAR_LIST -> calendarList(a, owner)
                 PhoneToolCatalog.NOTIFY -> notify(a, owner)
                 PhoneToolCatalog.CLIPBOARD -> clipboard(a, owner)
-                PhoneToolCatalog.SCREEN -> screen(a, owner)
+                PhoneToolCatalog.SCREEN -> screen(effArgs, owner)
                 PhoneToolCatalog.COLLECT -> if (call.runtimePlan != null) runPlan(call, scope, owner, deadline, deadlineElapsedMs, legacy = true, progress = progress) else collect(a, owner, deadline = deadline)
                 FOCUS_TEXT -> focusText(a, scope, owner)
                 PhoneToolCatalog.RUN -> runPlan(call, scope, owner, deadline, deadlineElapsedMs, progress = progress, systemReceipt = systemReceipt)

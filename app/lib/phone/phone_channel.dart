@@ -283,6 +283,7 @@ class PhoneBackgroundStatus {
     this.viewport,
     this.previewVersion,
     this.previewEnabled = false,
+    this.autoPopup = true,
     this.parallelism,
   });
 
@@ -298,6 +299,7 @@ class PhoneBackgroundStatus {
     viewport: PhoneBackgroundViewport.fromMap(_map(m['viewport'])),
     previewVersion: _int(_map(m['preview'])['v']),
     previewEnabled: _flag(_map(m['preview'])['enabled']),
+    autoPopup: m.containsKey('autoPopup') ? _flag(m['autoPopup']) : true,
     parallelism: BackgroundParallelism.parse(m['parallelism']),
   );
 
@@ -318,6 +320,7 @@ class PhoneBackgroundStatus {
   final PhoneBackgroundViewport? viewport;
   final int? previewVersion;
   final bool previewEnabled;
+  final bool autoPopup;
   final BackgroundParallelism? parallelism;
 
   PhonePrivilegedMode get effectiveMode =>
@@ -1381,6 +1384,26 @@ class PhoneChannel {
       _result('setBackgroundParallelLimit', {'limit': limit});
 
   Future<bool> setBackgroundPreview(bool enabled) => _bool('setBackgroundPreview', {'enabled': enabled});
+
+  Future<bool> setAutoBackgroundPopup(bool enabled) => _bool('setAutoBackgroundPopup', {'enabled': enabled});
+
+  Future<bool> sendBackgroundInput({
+    int? taskId,
+    required String kind,
+    double fx = 0.5,
+    double fy = 0.5,
+    double fx2 = 0.5,
+    double fy2 = 0.5,
+    int durationMs = 280,
+  }) => _bool('sendBackgroundInput', {
+    if (taskId != null) 'taskId': taskId,
+    'kind': kind,
+    'fx': fx,
+    'fy': fy,
+    'fx2': fx2,
+    'fy2': fy2,
+    'durationMs': durationMs,
+  });
 
   /// One App viewer at a time. Cancellation completes after the native ACK.
   Stream<PhonePreviewFrame?> previewFrames(int taskId) {

@@ -164,6 +164,19 @@ class BackgroundControl private constructor(context: Context) {
 
     fun previewTarget(taskId: Long): BackgroundPreviewTarget? = previewTargets[taskId]
 
+    fun sendUserInput(
+        taskId: Long?,
+        kind: String,
+        fx: Float,
+        fy: Float,
+        fx2: Float = 0f,
+        fy2: Float = 0f,
+        durationMs: Int = 300,
+    ): Boolean {
+        val target = if (taskId != null) previewTargets[taskId] else previewTargets.values.lastOrNull()
+        return target?.driver?.tryUserInput(kind, fx, fy, fx2, fy2, durationMs) == true
+    }
+
     /** Memory publication only; callers notify after releasing controller locks. */
     private fun replaceChannel(value: PrivilegedChannel?): Boolean = synchronized(previewGuard) {
         if (channel === value) false else {
@@ -229,6 +242,8 @@ class BackgroundControl private constructor(context: Context) {
     private fun androidOk(): Boolean = Build.VERSION.SDK_INT >= BackgroundPolicy.MIN_SDK
 
     // ---- status ------------------------------------------------------------
+
+    fun isReadyNow(): Boolean = readiness() == null
 
     /** The `background` sub-map of the `dsh/phone` `status` method. */
     fun status(): Map<String, Any?> {

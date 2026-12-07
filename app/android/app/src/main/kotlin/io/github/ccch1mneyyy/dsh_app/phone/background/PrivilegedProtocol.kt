@@ -98,6 +98,13 @@ object Proto {
 
     // ops
     const val OP_PREVIEW = "preview"
+    const val OP_USER_INPUT = "userInput"
+    const val USER_INPUT_KIND = "userInputKind"
+    const val USER_FX = "userFx"
+    const val USER_FY = "userFy"
+    const val USER_FX2 = "userFx2"
+    const val USER_FY2 = "userFy2"
+    const val USER_DURATION_MS = "userDurationMs"
     const val PREVIEW_VERSION = "previewVersion"
     const val PREVIEW_ENABLED = "previewEnabled"
     const val PREVIEW_AFTER_SEQUENCE = "previewAfterSequence"

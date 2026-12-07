@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../companion/companion_float.dart';
+import '../popup/popup_chat_bridge.dart';
 import '../state/android_features.dart';
 import '../state/live_activity_state.dart';
 import '../state/notify_state.dart';
@@ -94,6 +95,7 @@ class _PetOverlayBridgeState extends ConsumerState<PetOverlayBridge> {
   @override
   Widget build(BuildContext context) {
     ref.listen<void>(petOverlayBridgeProvider, (_, _) {});
+    ref.listen<void>(popupChatBridgeProvider, (_, _) {});
     return const SizedBox.shrink();
   }
 }

@@ -138,7 +138,7 @@ internal fun Context.dpf(v: Float): Float = TypedValue.applyDimension(TypedValue
  */
 internal enum class Glyph(val filled: Boolean) {
     PAUSE(true), PLAY(true), STOP(true), CHEVRON(false), LOCK(false), SEND(false), BALL(false), BACK(false), SPARK(true),
-    MINIMIZE(false);
+    MINIMIZE(false), ZOOM(false), TOUCH(false), APP_BACK(false);
 
     fun path(): Path = Path().apply {
         when (this@Glyph) {
@@ -190,6 +190,19 @@ internal enum class Glyph(val filled: Boolean) {
                 cubicTo(11.3f, 15.9f, 8.1f, 12.7f, 2.5f, 12f)
                 cubicTo(8.1f, 11.3f, 11.3f, 8.1f, 12f, 2.5f)
                 close()
+            }
+            ZOOM -> {
+                moveTo(14.5f, 5f); lineTo(19f, 5f); lineTo(19f, 9.5f)
+                moveTo(19f, 5f); lineTo(13.5f, 10.5f)
+                moveTo(9.5f, 19f); lineTo(5f, 19f); lineTo(5f, 14.5f)
+                moveTo(5f, 19f); lineTo(10.5f, 13.5f)
+            }
+            TOUCH -> {
+                addCircle(12f, 12f, 4f, Path.Direction.CW)
+                addCircle(12f, 12f, 8f, Path.Direction.CW)
+            }
+            APP_BACK -> {
+                moveTo(15f, 6f); lineTo(9f, 12f); lineTo(15f, 18f)
             }
         }
     }

@@ -1143,13 +1143,45 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         return result
     }
 
+    fun autoBackgroundPopup(): Boolean = prefs.getBoolean(K_AUTO_BG_POPUP, true)
+
+    fun setAutoBackgroundPopup(enabled: Boolean): Boolean {
+        prefs.edit().putBoolean(K_AUTO_BG_POPUP, enabled).apply()
+        if (enabled) {
+            main.post { preview.setEnabled(true) }
+        }
+        emitStatus()
+        return true
+    }
+
+    fun sendBackgroundInput(
+        taskId: Long?,
+        kind: String,
+        fx: Float,
+        fy: Float,
+        fx2: Float = 0f,
+        fy2: Float = 0f,
+        durationMs: Int = 300,
+    ): Boolean = background.sendUserInput(taskId ?: liveTask()?.id, kind, fx, fy, fx2, fy2, durationMs)
+
+    override fun shouldAutoBackground(name: String, args: Map<String, Any?>, owner: PhoneTasks.Owner): Boolean {
+        if (!autoBackgroundPopup() || !background.isReadyNow()) return false
+        if (args.containsKey("background")) return false
+        return when (name) {
+            PhoneToolCatalog.OPEN -> args["app"] is String && args["url"] == null
+            PhoneToolCatalog.SCREEN -> background.hasTask(owner)
+            else -> false
+        }
+    }
+
     private fun backgroundStatus(): Map<String, Any?> = try {
         background.status() + mapOf(
             "preview" to mapOf("v" to 1, "enabled" to preview.enabled),
+            "autoPopup" to autoBackgroundPopup(),
             "parallelism" to background.parallelism().map(sessions.backgroundHeldSlots()),
         )
     } catch (e: Exception) {
-        linkedMapOf("mode" to "off", "ready" to false, "reason" to (e.message ?: AppStrings.get(app, R.string.phone_background_error)), "androidOk" to (Build.VERSION.SDK_INT >= 34), "preview" to mapOf("v" to 1, "enabled" to preview.enabled))
+        linkedMapOf("mode" to "off", "ready" to false, "reason" to (e.message ?: AppStrings.get(app, R.string.phone_background_error)), "androidOk" to (Build.VERSION.SDK_INT >= 34), "preview" to mapOf("v" to 1, "enabled" to preview.enabled), "autoPopup" to autoBackgroundPopup())
     }
 
     /** 自动恢复无障碍: whether it may work (the permission), the one-tap way to it, the command for the other. */
@@ -1360,6 +1392,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         private const val K_ENABLED = "enabled"
         private const val K_LEARN_SKILLS = "learnPhoneSkills"
         private const val K_SKILL_PROMPT = "skillSavePrompt"
+        private const val K_AUTO_BG_POPUP = "autoBackgroundPopup"
 
         /** Only master preference publication and the keeper's final settings writes share this lock. */
         internal val keeperSwitchLock = Any()

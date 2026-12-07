@@ -299,6 +299,21 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
                   ),
                 ),
               ),
+              ListPageRow(
+                leading: const SizedBox(),
+                title: 'Auto Interactive App Pop-up',
+                subtitle: 'Open apps in the touchable background pop-up automatically (works with Antigravity)',
+                subtitleMaxLines: 3,
+                trailing: Switch(
+                  value: bg.autoPopup,
+                  onChanged: feelToggle(
+                    !_ready || _busy
+                        ? null
+                        : (enabled) =>
+                              unawaited(_run(() async => PhoneResult(await _phone.setAutoBackgroundPopup(enabled)))),
+                  ),
+                ),
+              ),
               if (bg.previewEnabled)
                 for (final candidate in previewTasks)
                   ListPageRow(

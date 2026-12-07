@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -30,6 +31,7 @@ import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.pet.SafeArea
 import io.github.ccch1mneyyy.dsh_app.pet.Side
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -71,12 +73,18 @@ internal class OverlayScreen(
 
         /** Minimised or brought back: frames are taken only while the picture shows. */
         fun minimized(min: Boolean)
+
+        /** Touch forwarding into the background virtual display (normalized 0..1 coordinates). */
+        fun inputTap(fx: Float, fy: Float) {}
+        fun inputSwipe(fx1: Float, fy1: Float, fx2: Float, fy2: Float, durationMs: Int) {}
+        fun inputBack() {}
     }
 
     private val prefs = OverlayPrefs.prefs(ctx)
     private var side = if (prefs.getString(K_SIDE, null) == "left") Side.LEFT else Side.RIGHT
     private var fraction = prefs.getFloat(K_Y, ScreenWindow.CENTRE)
-    private var large = prefs.getBoolean(K_LARGE, false)
+    private var sizeTier = prefs.getInt(K_SIZE_TIER, if (prefs.getBoolean(K_LARGE, false)) 1 else 0).coerceIn(0, 2)
+    private var touchEnabled = prefs.getBoolean(K_TOUCH, true)
     /** Only the person minimises it (最小化), never a timer; each task starts with the picture. */
     private var minimized = false
 
@@ -86,8 +94,19 @@ internal class OverlayScreen(
     /** Height ÷ width of the background screen, from its frames. */
     private var aspect = ScreenWindow.DEFAULT_ASPECT
 
-    /** The picture's width now (animates between the two sizes). */
-    private var viewW = ctx.dp(if (large) ScreenWindow.LARGE_DP else ScreenWindow.SMALL_DP)
+    /** The picture's width now (animates between small, large, and zoom sizes). */
+    private var viewW = targetViewW(sizeTier)
+
+    private fun targetViewW(tier: Int): Int {
+        val rawDp = when (tier) {
+            2 -> ScreenWindow.ZOOM_DP
+            1 -> ScreenWindow.LARGE_DP
+            else -> ScreenWindow.SMALL_DP
+        }
+        val a = area()
+        val maxW = (a.screenW - a.left - a.right - 2 * frame - 2 * edge).coerceAtLeast(ctx.dp(ScreenWindow.SMALL_DP))
+        return ctx.dp(rawDp).coerceAtMost(maxW)
+    }
 
     private val pad = ctx.dp(PAD_DP)
     private val frame = ctx.dp(ScreenWindow.FRAME_DP)
@@ -110,8 +129,81 @@ internal class OverlayScreen(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    /** The picture: rounded, view only; a tap switches the size. */
-    private val viewport = FrameLayout(ctx).apply {
+    private var tapFeedbackX = -1f
+    private var tapFeedbackY = -1f
+    private var tapFeedbackAlpha = 0f
+    private var tapAnim: ValueAnimator? = null
+    private val tapRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = ctx.dpf(2.5f)
+        color = c.accent
+    }
+
+    private fun showTapRipple(x: Float, y: Float) {
+        tapAnim?.cancel()
+        tapFeedbackX = x
+        tapFeedbackY = y
+        tapAnim = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 280
+            addUpdateListener {
+                tapFeedbackAlpha = it.animatedValue as Float
+                viewport.invalidate()
+            }
+            start()
+        }
+    }
+
+    /** The picture: rounded; when Touch is active, taps and swipes forward into the virtual app. */
+    private val viewport = object : FrameLayout(ctx) {
+        private var vxDown = 0f
+        private var vyDown = 0f
+        private var vDownMs = 0L
+
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!touchEnabled || image.visibility != View.VISIBLE) {
+                return super.onTouchEvent(event)
+            }
+            val w = width.toFloat().coerceAtLeast(1f)
+            val h = height.toFloat().coerceAtLeast(1f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    vxDown = event.x
+                    vyDown = event.y
+                    vDownMs = SystemClock.uptimeMillis()
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dist = hypot(event.x - vxDown, event.y - vyDown)
+                    if (dist <= slop) {
+                        val fx = (event.x / w).coerceIn(0f, 1f)
+                        val fy = (event.y / h).coerceIn(0f, 1f)
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        showTapRipple(event.x, event.y)
+                        actions.inputTap(fx, fy)
+                    } else {
+                        val fx1 = (vxDown / w).coerceIn(0f, 1f)
+                        val fy1 = (vyDown / h).coerceIn(0f, 1f)
+                        val fx2 = (event.x / w).coerceIn(0f, 1f)
+                        val fy2 = (event.y / h).coerceIn(0f, 1f)
+                        val dur = (SystemClock.uptimeMillis() - vDownMs).toInt().coerceIn(120, 900)
+                        actions.inputSwipe(fx1, fy1, fx2, fy2, dur)
+                    }
+                    return true
+                }
+            }
+            return true
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            if (tapFeedbackAlpha > 0.02f && tapFeedbackX >= 0f) {
+                val r = ctx.dpf(8f) + ctx.dpf(14f) * (1f - tapFeedbackAlpha)
+                tapRingPaint.alpha = (255 * tapFeedbackAlpha).roundToInt().coerceIn(0, 255)
+                canvas.drawCircle(tapFeedbackX, tapFeedbackY, r, tapRingPaint)
+            }
+        }
+    }.apply {
         setBackgroundColor(c.field)
         clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
@@ -123,7 +215,7 @@ internal class OverlayScreen(
         contentDescription = strings.view
         addView(image, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         addView(label, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        setOnClickListener { toggleSize() }
+        setOnClickListener { if (!touchEnabled || image.visibility != View.VISIBLE) cycleSize() }
     }
 
     /** 最小化, in the picture's top corner away from the screen's edge: a dark disc over the picture. */
@@ -135,6 +227,46 @@ internal class OverlayScreen(
         setOnClickListener { setMinimized(true) }
     }.also {
         viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.TOP or Gravity.END))
+    }
+
+    /** Zoom size cycle (small -> large -> zoomed) on the picture's top outer corner. */
+    private val zoomKey = RoundKey(ctx, MIN_DISC_DP, 13).apply {
+        disc = MIN_DISC
+        ink = c.ink
+        setGlyph(Glyph.ZOOM, animated = false)
+        contentDescription = "Resize pop-up window"
+        setOnClickListener { cycleSize() }
+    }.also {
+        viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.TOP or Gravity.START))
+    }
+
+    /** Toggle direct touch-through inside the pop-up virtual screen. */
+    private val touchKey = RoundKey(ctx, MIN_DISC_DP, 13).apply {
+        disc = if (touchEnabled) c.accent else MIN_DISC
+        ink = c.ink
+        setGlyph(Glyph.TOUCH, animated = false)
+        contentDescription = "Toggle interactive touch"
+        setOnClickListener {
+            touchEnabled = !touchEnabled
+            prefs.edit().putBoolean(K_TOUCH, touchEnabled).apply()
+            disc = if (touchEnabled) c.accent else MIN_DISC
+            virtualBack.visibility = if (touchEnabled && state?.stopped != true) View.VISIBLE else View.GONE
+            viewport.invalidate()
+        }
+    }.also {
+        viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.BOTTOM or Gravity.START))
+    }
+
+    /** Send Back key inside the pop-up virtual app. */
+    private val virtualBack = RoundKey(ctx, MIN_DISC_DP, 13).apply {
+        disc = MIN_DISC
+        ink = c.ink
+        setGlyph(Glyph.APP_BACK, animated = false)
+        contentDescription = "Back in pop-up app"
+        visibility = if (touchEnabled) View.VISIBLE else View.GONE
+        setOnClickListener { actions.inputBack() }
+    }.also {
+        viewport.addView(it, FrameLayout.LayoutParams(ctx.dp(MIN_KEY_DP), ctx.dp(MIN_KEY_DP), Gravity.BOTTOM or Gravity.END))
     }
 
     /** The window minimised: a ball with the app's icon, the beam round it while DSH works. */
@@ -488,6 +620,7 @@ internal class OverlayScreen(
         val keys = if (s.stopped) View.GONE else View.VISIBLE
         pause.visibility = keys
         back.visibility = keys
+        virtualBack.visibility = if (touchEnabled && !s.stopped) View.VISIBLE else View.GONE
         pause.setGlyph(if (s.paused) Glyph.PLAY else Glyph.PAUSE, old != null)
         pause.disc = if (s.paused) c.accentSoft else c.tonal
         pause.ink = if (s.paused) c.accent else c.ink
@@ -497,6 +630,8 @@ internal class OverlayScreen(
         mini.look = s.look
         mini.icon = s.icon
         minKey.visibility = if (s.stopped) View.GONE else View.VISIBLE
+        zoomKey.visibility = if (s.stopped) View.GONE else View.VISIBLE
+        touchKey.visibility = if (s.stopped) View.GONE else View.VISIBLE
     }
 
     /** A frame of the background screen, or what to say in its place (waiting, protected…). */
@@ -558,15 +693,19 @@ internal class OverlayScreen(
         footer.requestLayout()
     }
 
-    /** 最小化 in the picture's top corner toward the screen's middle (away from the edge it rests on). */
+    /** 最小化 in the picture's top corner toward the screen's middle; zoom on the opposite top corner. */
     private fun placeMinKey() {
         val lp = minKey.layoutParams as FrameLayout.LayoutParams
         val g = Gravity.TOP or (if (side == Side.RIGHT) Gravity.START else Gravity.END)
         if (lp.gravity != g) { lp.gravity = g; minKey.layoutParams = lp }
+        val zlp = zoomKey.layoutParams as FrameLayout.LayoutParams
+        val zg = Gravity.TOP or (if (side == Side.RIGHT) Gravity.END else Gravity.START)
+        if (zlp.gravity != zg) { zlp.gravity = zg; zoomKey.layoutParams = zlp }
     }
 
     /** Size and place from [side], [fraction] and the picture's size (or the ball's, minimised). */
     private fun fit() {
+        viewW = viewW.coerceAtMost(targetViewW(2))
         resizeViewport()
         val w = if (minimized) ballPx + 2 * pad else surfaceW() + 2 * pad
         val h = if (minimized) ballPx + 2 * pad else viewH() + frame + footerH + 2 * pad
@@ -580,12 +719,12 @@ internal class OverlayScreen(
 
     private var sizeAnim: ValueAnimator? = null
 
-    /** 大 ↔ 小, from the side it rests on, its centre height kept. */
-    private fun toggleSize() {
-        large = !large
-        prefs.edit().putBoolean(K_LARGE, large).apply()
+    /** Small -> Large -> Zoomed -> Small, from the side it rests on. */
+    private fun cycleSize() {
+        sizeTier = (sizeTier + 1) % 3
+        prefs.edit().putInt(K_SIZE_TIER, sizeTier).putBoolean(K_LARGE, sizeTier > 0).apply()
         viewport.contentDescription = strings.view
-        val to = ctx.dp(if (large) ScreenWindow.LARGE_DP else ScreenWindow.SMALL_DP)
+        val to = targetViewW(sizeTier)
         sizeAnim?.cancel()
         if (!OverlayMotion.on()) {
             viewW = to
@@ -593,7 +732,7 @@ internal class OverlayScreen(
             return
         }
         sizeAnim = ValueAnimator.ofInt(viewW, to).apply {
-            duration = 300
+            duration = 280
             interpolator = OverlayMotion.glide
             addUpdateListener { viewW = it.animatedValue as Int; fit(); update() }
             start()
@@ -648,8 +787,9 @@ internal class OverlayScreen(
                 startX = params.x
                 startY = params.y
                 dragging = false
-                // 暂停 is a hold too: a finger on it never drags.
-                dragFrom = !on(pause, e) && !on(back, e) && !on(minKey, e)
+                // 暂停 is a hold too: a finger on it never drags. Interactive viewport handles its own taps/swipes.
+                val inInteractiveViewport = !minimized && touchEnabled && image.visibility == View.VISIBLE && on(viewport, e)
+                dragFrom = !on(pause, e) && !on(back, e) && !on(virtualBack, e) && !on(minKey, e) && !on(zoomKey, e) && !on(touchKey, e) && !inInteractiveViewport
                 onBall = minimized && on(mini, e)
                 if (onBall) {
                     endHold()
@@ -764,6 +904,8 @@ internal class OverlayScreen(
         private const val K_SIDE = "screenSide"
         private const val K_Y = "screenY"
         private const val K_LARGE = "screenLarge"
+        private const val K_SIZE_TIER = "screenSizeTier"
+        private const val K_TOUCH = "screenTouch"
 
         /** Room round the island for its shadow, inside the window. */
         const val PAD_DP = 12

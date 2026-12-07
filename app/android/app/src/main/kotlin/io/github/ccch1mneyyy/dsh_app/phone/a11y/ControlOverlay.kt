@@ -673,6 +673,15 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
             override fun stop() = stopFromPill()
             override fun back() = backToApp()
             override fun minimized(min: Boolean) = syncPreview()
+            override fun inputTap(fx: Float, fy: Float) {
+                io.github.ccch1mneyyy.dsh_app.phone.PhoneControl.peek()?.sendBackgroundInput(null, "tap", fx, fy)
+            }
+            override fun inputSwipe(fx1: Float, fy1: Float, fx2: Float, fy2: Float, durationMs: Int) {
+                io.github.ccch1mneyyy.dsh_app.phone.PhoneControl.peek()?.sendBackgroundInput(null, "swipe", fx1, fy1, fx2, fy2, durationMs)
+            }
+            override fun inputBack() {
+                io.github.ccch1mneyyy.dsh_app.phone.PhoneControl.peek()?.sendBackgroundInput(null, "back", 0f, 0f)
+            }
         })
     }
 

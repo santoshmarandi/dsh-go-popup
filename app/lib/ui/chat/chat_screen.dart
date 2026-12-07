@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../agents/header_agents.dart' show HeaderBack;
+import '../phone/agent_pip.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../notify/chat_alerts.dart' show AlertKind, approvalText, questionText;
@@ -2035,9 +2036,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             child: PetStage(
               sessionId: sessionId,
               aside: typing,
-              child: CustomMultiChildLayout(
-                delegate: _ChatLayout(_veilHeight),
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
+                  CustomMultiChildLayout(
+                    delegate: _ChatLayout(_veilHeight),
+                    children: [
                   LayoutId(
                     id: _Slot.body,
                     child: sessionId == null || idleBlank
@@ -2529,6 +2533,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                       ),
                     ),
                   ),
+                    ],
+                  ),
+                  const AgentPipLayer(),
                 ],
               ),
             ),

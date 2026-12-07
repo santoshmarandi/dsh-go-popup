@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../popup/popup_chat_bridge.dart';
 import '../../runtime/local_footprint.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
@@ -123,6 +124,7 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
 
   Future<void> _onResume() async {
     unawaited(ref.read(phoneLinkProvider.notifier).refresh());
+    unawaited(ref.read(popupChatStatusProvider.notifier).refresh());
     // Notifications, 实时活动 or the vendor's permission may have changed in the system settings.
     ref.invalidate(phoneSystemIslandProvider);
     final read = ++_resumeRead;
@@ -514,6 +516,8 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
         else if (ready) ...[
           if (status.enabled) ..._setup(status) else const _WhatItDoes(),
           gap,
+          _popupModeCard(status),
+          gap,
           ..._rules(state),
           gap,
           if (status.enabled) ...[
@@ -713,6 +717,60 @@ class _PhoneControlScreenState extends ConsumerState<PhoneControlScreen> {
           const SizedBox(height: 24),
           const PhoneLinkExtrasSection(),
         ],
+      ],
+    );
+  }
+
+  Widget _popupModeCard(PhoneStatus status) {
+    final popup = ref.watch(popupChatStatusProvider);
+    final bg = status.background;
+    final canOverlay = popup.canShow;
+    return ListPageCard(
+      title: 'Pop-up Mode',
+      children: [
+        MergeSemantics(
+          child: ListPageRow(
+            key: const ValueKey('phone-popup-chat-row'),
+            icon: Icons.chat_bubble_outline,
+            title: 'Floating Pop-up Chat',
+            subtitle: canOverlay
+                ? 'Quick bubble & chat card over other apps (DeepSeek, Antigravity & CDP)'
+                : 'Enable Accessibility or Display Over Other Apps to show Pop-up Chat',
+            subtitleMaxLines: 3,
+            trailing: Switch(
+              key: const ValueKey('phone-popup-chat-switch'),
+              value: popup.enabled,
+              onChanged: feelToggle((value) async {
+                final ok = await ref.read(popupChatStatusProvider.notifier).setEnabled(value);
+                if (!mounted) return;
+                if (value && !ok) {
+                  _toast('Please grant "Display over other apps" permission and turn it back on');
+                }
+              }),
+            ),
+            chevron: false,
+          ),
+        ),
+        if (bg.previewVersion == 1)
+          MergeSemantics(
+            child: ListPageRow(
+              key: const ValueKey('phone-auto-bg-popup-row'),
+              icon: Icons.picture_in_picture_alt_outlined,
+              title: 'Auto Interactive App Pop-up',
+              subtitle: bg.effectiveReady
+                  ? 'Auto-open touchable mini window when running background apps'
+                  : 'Runs apps in background pop-up automatically once DND Mode is connected',
+              subtitleMaxLines: 3,
+              trailing: Switch(
+                key: const ValueKey('phone-auto-bg-popup-switch'),
+                value: bg.autoPopup,
+                onChanged: feelToggle((value) async {
+                  await _phone.setAutoBackgroundPopup(value);
+                }),
+              ),
+              chevron: false,
+            ),
+          ),
       ],
     );
   }

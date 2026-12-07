@@ -82,6 +82,27 @@ class BackgroundDisplay internal constructor(
         peer.tryExecute(OwnerScopeProtocol.request(request))?.let { recordDisplay(OwnerScopeProtocol.response(ownerToken, it)) }
     }
 
+    internal fun tryUserInput(
+        kind: String,
+        fx: Float,
+        fy: Float,
+        fx2: Float = 0f,
+        fy2: Float = 0f,
+        durationMs: Int = 300,
+    ): Boolean {
+        val reply = tryPreview(Bundle().apply {
+            putString(Proto.OP, Proto.OP_USER_INPUT)
+            putString(Proto.OWNER, ownerToken)
+            putString(Proto.USER_INPUT_KIND, kind)
+            putFloat(Proto.USER_FX, fx)
+            putFloat(Proto.USER_FY, fy)
+            putFloat(Proto.USER_FX2, fx2)
+            putFloat(Proto.USER_FY2, fy2)
+            putInt(Proto.USER_DURATION_MS, durationMs)
+        }) ?: return false
+        return reply.getBoolean(Proto.OK, false)
+    }
+
     override val screen: PhoneScreen = PhoneScreen.BACKGROUND
 
     // The app the model last saw on top (what it opened, or what a later read showed). Actions are
