@@ -65,7 +65,8 @@ final popupChatStatusProvider = NotifierProvider<PopupChatStatusController, Popu
 /// to the native Android Pop-up Chat overlay.
 class _PopupChatBridgeController {
   _PopupChatBridgeController(this.ref) {
-    _resumed = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final initialLifecycle = WidgetsBinding.instance.lifecycleState;
+    _resumed = initialLifecycle == null || initialLifecycle == AppLifecycleState.resumed;
     _lifecycle = AppLifecycleListener(onStateChange: (state) {
       _resumed = state == AppLifecycleState.resumed;
       _syncPreviewStream();

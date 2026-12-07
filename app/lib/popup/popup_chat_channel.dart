@@ -71,7 +71,12 @@ class PopupChatChannel {
 
   Future<bool> setEnabled(bool enabled) async {
     try {
-      return await _channel.invokeMethod<bool>('setEnabled', {'enabled': enabled}) ?? false;
+      final raw = await _channel.invokeMethod<Object?>('setEnabled', {'enabled': enabled});
+      if (raw is bool) return raw;
+      if (raw is Map) {
+        return raw['enabled'] == true && (!enabled || raw['canShow'] == true);
+      }
+      return false;
     } on MissingPluginException {
       return false;
     } on PlatformException {

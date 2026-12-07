@@ -69,7 +69,11 @@ class PopupChatPlugin : FlutterPlugin, ActivityAware {
     private fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "status" -> result.success(PopupChatOverlay.status())
-            "setEnabled" -> result.success(PopupChatOverlay.setEnabled(call.argument<Boolean>("enabled") == true))
+            "setEnabled" -> {
+                val want = call.argument<Boolean>("enabled") == true
+                val st = PopupChatOverlay.setEnabled(want)
+                result.success(st["enabled"] == true && (!want || st["canShow"] == true))
+            }
             "setOpen" -> {
                 PopupChatOverlay.setOpen(call.argument<Boolean>("open") == true)
                 result.success(null)

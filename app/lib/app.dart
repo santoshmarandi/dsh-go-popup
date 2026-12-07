@@ -13,6 +13,7 @@ import 'companion/companion_state.dart' show companionPhoneSessionsBridgeProvide
 import 'state/phone_operator_state.dart' show phoneOperatorBridgeProvider;
 import 'pets/pet_overlay_bridge.dart' show petOverlayBridgeProvider;
 import 'pets/pet_sheets.dart';
+import 'popup/popup_chat_bridge.dart' show popupChatBridgeProvider;
 import 'l10n/l10n.dart';
 import 'performance/performance_state.dart';
 import 'performance/refresh_rate.dart';
@@ -212,6 +213,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     if (Platform.isAndroid) {
       ref.watch(companionPhoneSessionsBridgeProvider);
       ref.watch(phoneOperatorBridgeProvider);
+      ref.watch(popupChatBridgeProvider);
     }
     if (ref.watch(companionResidencyProvider).enabled) ref.watch(petOverlayBridgeProvider);
     // 刷新率设置改动时告诉原生;setMode 对同一个值不做任何事。
