@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../phone/phone_channel.dart';
 import '../state/attachments.dart';
 import '../state/chat_state.dart';
 import '../state/connection_state.dart';
@@ -185,9 +183,11 @@ class _PopupChatBridgeController {
     final question = chat?.singleQuestion;
     final firstQuestion = question?.questions.firstOrNull;
 
-    final rawTitle = (chat?.title?.trim().isNotEmpty == true)
-        ? chat!.title!.trim()
-        : (summary?.title.trim().isNotEmpty == true ? summary!.title.trim() : 'DSH Chat');
+    final chatTitle = chat?.title?.trim();
+    final summaryTitle = summary?.title?.trim();
+    final rawTitle = (chatTitle != null && chatTitle.isNotEmpty)
+        ? chatTitle
+        : (summaryTitle != null && summaryTitle.isNotEmpty ? summaryTitle : 'DSH Chat');
 
     return <String, Object?>{
       'sessionId': sessionId,

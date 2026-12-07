@@ -1396,7 +1396,7 @@ class PhoneChannel {
     double fy2 = 0.5,
     int durationMs = 280,
   }) => _bool('sendBackgroundInput', {
-    if (taskId != null) 'taskId': taskId,
+    'taskId': ?taskId,
     'kind': kind,
     'fx': fx,
     'fy': fy,

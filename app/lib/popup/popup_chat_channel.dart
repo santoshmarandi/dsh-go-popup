@@ -83,14 +83,20 @@ class PopupChatChannel {
     try {
       await _channel.invokeMethod<void>('setOpen', {'open': open});
     } on MissingPluginException {
-    } on PlatformException {}
+      // Native overlay unavailable in tests.
+    } on PlatformException {
+      // Native overlay call failed.
+    }
   }
 
   Future<void> pushState(Map<String, Object?> snapshot) async {
     try {
       await _channel.invokeMethod<void>('pushState', snapshot);
     } on MissingPluginException {
-    } on PlatformException {}
+      // Native overlay unavailable in tests.
+    } on PlatformException {
+      // Native overlay call failed.
+    }
   }
 
   Future<bool> requestOverlayPermission() async {

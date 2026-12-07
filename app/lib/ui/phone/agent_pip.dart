@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../phone/phone_channel.dart';
 import '../../state/phone_state.dart';
 
 /// Simplified Mika-style interactive Pop-up App Window inside DSH Go's chat view.
@@ -191,7 +190,10 @@ class _AgentPipCardState extends State<_AgentPipCard> {
     try {
       await old?.cancel();
     } on MissingPluginException {
-    } on PlatformException {}
+      // Native preview channel unavailable.
+    } on PlatformException {
+      // Preview channel already closed.
+    }
   }
 
   void _syncVisibility() {
