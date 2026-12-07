@@ -53,6 +53,8 @@ jobs:
             yes | "$sdkmgr" --licenses >/dev/null || true
             "$sdkmgr" --install "ndk;28.2.13676358"
           fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          (cd app/android && gradle wrapper --gradle-version "$GRADLE_VERSION" -q || true)
 
       - name: Flutter pub get & local.properties
         working-directory: app
@@ -72,18 +74,27 @@ jobs:
         id: runtime-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: runtime/.cache
-          key: runtime-downloads-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
-          restore-keys: runtime-downloads-v1-
+          path: |
+            runtime/.cache
+            runtime/out
+          key: runtime-arm64-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**', 'runtime/patches/**', 'runtime/bridge/**') }}
+          restore-keys: |
+            runtime-arm64-v1-
+            runtime-downloads-v1-
 
       - name: Build arm64 runtime
-        run: bash runtime/build-runtime.sh arm64-v8a
+        run: |
+          if [ ! -f runtime/out/arm64-v8a/assets/runtime/manifest.json ]; then
+            bash runtime/build-runtime.sh arm64-v8a
+          fi
 
       - name: Save runtime cache
         if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: runtime/.cache
+          path: |
+            runtime/.cache
+            runtime/out
           key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
 
       - name: Build side-by-side & release arm64 APKs
